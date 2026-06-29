@@ -1,0 +1,328 @@
+import psycopg2
+
+def connect():
+    try:
+        conn = psycopg2.connect(
+            dbname="UrokiDB",
+            port="5432",
+            password="1234",
+            user="postgres",
+            host="localhost")
+        return conn
+    except Exception as e:
+        print(e)
+        return None
+
+from tkinter import *
+from App import MainApp
+
+if __name__ == "__main__":
+    root = Tk()
+    app = MainApp(root)
+    root.mainloop()
+
+import tkinter as tk
+import tkinter.messagebox as messagebox
+from DB_connect import connect
+
+class MainApp:
+    def __init__(self, root):
+        self.root = root
+        self.root.geometry("900x800")
+        self.root.title("Бизнес плюс")
+        icon_image = tk.PhotoImage(file="r.png")
+        root.iconphoto(False, icon_image)
+        self.root.resizable(width=False, height=False)
+
+        self.Selected_user_id = None
+        self.card_widgets = {}
+
+        self.Main_frame = tk.Frame(self.root, background="white")
+        self.Main_frame.pack(expand=True, fill="both")
+
+        self.Lbl = tk.Label(self.Main_frame, text="Главное окно", font =("Arial", 16), bg="white")
+        self.Lbl.pack(anchor="center")
+
+        self.Button_frame = tk.Frame(self.Main_frame, background="light blue")
+        self.Button_frame.pack(fill="x", side="top", pady=10, padx=5)
+
+        self.TableBtn = tk.Button(self.Button_frame, text="Продукция",
+                                  background="Blue",
+                                  fg="white", font=("Arial", 12),
+                                  height=2, width=15,
+                                  command=self.open_product_frame)
+
+        self.TableBtn.pack(side="left", padx=10, pady=10)
+
+        self.Product_frame = tk.Frame(self.root, background="white")
+        self.Back_btn = tk.Button(self.Product_frame, text="Назад", fg="white", font=("Arial", 12),
+                                  height=1, width=10,
+                                  command=self.back_to_main, background="red")
+        self.Back_btn.pack(side="top", padx=10, pady=10, anchor="nw")
+
+        self.ButtonProduct_frame = tk.Frame(self.Product_frame, background="light blue")
+        self.ButtonProduct_frame.pack(fill="x", side="top", pady=10, padx=5)
+
+        self.AddBtn = tk.Button(self.ButtonProduct_frame, text="Добавить",
+                                  background="Green",
+                                  fg="white", font=("Arial", 12),
+                                  height=2, width=15,
+                                  command=self.open_add_window)
+
+        self.AddBtn.pack(side="left", padx=10, pady=10)
+
+        self.UpdateBtn = tk.Button(self.ButtonProduct_frame, text="Редактировать",
+                                  background="Blue",
+                                  fg="white", font=("Arial", 12),
+                                  height=2, width=15,
+                                  command=self.open_update_window)
+
+        self.UpdateBtn.pack(side="left", padx=10, pady=10)
+
+        self.DeleteBtn = tk.Button(self.ButtonProduct_frame, text="Удалить",
+                                  background="red",
+                                  fg="white", font=("Arial", 12),
+                                  height=2, width=15,
+                                  command=self.delete_user)
+
+        self.DeleteBtn.pack(side="left", padx=10, pady=10)
+
+        self.CardContainer = tk.Frame(self.Product_frame, background="white")
+        self.CardContainer.pack(fill="x", expand=True, side="top")
+
+        self.check_db_status()
+        self.get_table_data()
+
+    def open_product_frame(self):
+        self.Main_frame.pack_forget()
+        self.Product_frame.pack(expand=True, fill="both")
+
+    def back_to_main(self):
+        self.Product_frame.pack_forget()
+        self.Main_frame.pack(expand=True, fill="both")
+
+    @staticmethod
+    def check_db_status():
+        conn = connect()
+        if conn is None:
+            messagebox.showerror("Ошибка", "Не удалось подключиться к базе данных!")
+            return
+        else:
+            messagebox.showinfo("Успешно", "База данных была успешно подключена")
+
+    def get_table_data(self):
+        for widgets in self.CardContainer.winfo_children():
+            widgets.destroy()
+
+        self.Selected_user_id = None
+        self.card_widgets.clear()
+
+        conn = connect()
+        cursor = conn.cursor()
+        cursor.execute("SELECT * from users")
+        rows = cursor.fetchall()
+        for row in rows:
+            user_id, user_name, phone, age = row
+
+            card = tk.LabelFrame(self.CardContainer, cursor="hand2", pady=10, padx=5, text=f"Пользователя: {user_id}")
+            card.pack(pady=5, padx=100, fill="x")
+
+            self.card_widgets[user_id] = card
+
+            lbl = tk.Label(card, text=f"Имя пользователя: {user_name}", cursor="hand2")
+            lbl.pack(anchor="w")
+            lbl2 = tk.Label(card, text=f"Возраст: {age}", cursor="hand2")
+            lbl2.pack(anchor="w")
+            lbl3 = tk.Label(card, text=f"Номер: {phone}", cursor="hand2")
+            lbl3.pack(anchor="w")
+
+            click_action = lambda event, u_id = user_id: self.selected_card(u_id)
+
+            card.bind("<Button-1>", click_action)
+            lbl.bind("<Button-1>", click_action)
+            lbl2.bind("<Button-1>", click_action)
+            lbl3.bind("<Button-1>", click_action)
+
+        cursor.close()
+        conn.close()
+
+    def selected_card(self, user_id):
+        default_color = "white"
+        for card in self.card_widgets.values():
+            card.configure(background=default_color)
+            for child in card.winfo_children():
+                child.configure(background=default_color)
+
+        self.Selected_user_id = user_id
+
+        choice_color = "light blue"
+
+        self.card_widgets[user_id].configure(background=choice_color)
+        for child in self.card_widgets[user_id].winfo_children():
+            child.configure(background=choice_color)
+
+
+    def delete_user(self):
+        if self.Selected_user_id is None:
+            messagebox.showerror("Ошибка", "Выберите запись для удаления!")
+            return
+        else:
+            is_confirmed = messagebox.askyesno("Удаление", f"Вы уверены, что хотите удалить пользователя {self.Selected_user_id}?")
+            if is_confirmed:
+                conn = connect()
+                cursor = conn.cursor()
+                cursor.execute("DELETE FROM users where id = %s", [self.Selected_user_id])
+                conn.commit()
+                cursor.close()
+                conn.close()
+                messagebox.showinfo("Успешно", f"Пользователя {self.Selected_user_id} удален")
+                self.get_table_data()
+            else:
+                return
+
+    def open_add_window(self):
+        self.AddWindow = tk.Toplevel(self.Product_frame)
+        self.AddWindow.geometry("350x200")
+        self.AddWindow.title("Окно добавления")
+        self.AddWindow.resizable(width=False, height=False)
+        self.AddWindow.grab_set()
+
+        tk.Label(self.AddWindow, text="Имя пользователя:").grid(row=0, column=0, pady=5, padx=5, sticky="W")
+
+        self.AddNameEntry = tk.Entry(self.AddWindow)
+        self.AddNameEntry.grid(row=0, column=2, pady=5, padx=5, sticky="W")
+
+        tk.Label(self.AddWindow, text="Номер:").grid(row=1, column=0, pady=5, padx=5, sticky="W")
+
+        self.AddPhoneEntry = tk.Entry(self.AddWindow)
+        self.AddPhoneEntry.grid(row=1, column=2, pady=5, padx=5, sticky="W")
+
+        tk.Label(self.AddWindow, text="Возраст:").grid(row=2, column=0, pady=5, padx=5, sticky="W")
+
+        self.AddAgeEntry = tk.Entry(self.AddWindow)
+        self.AddAgeEntry.grid(row=2, column=2, pady=5, padx=5, sticky="W")
+
+        self.AddLbl4 = tk.Label(self.AddWindow, text="")
+        self.AddLbl4.grid(column=0, row=3, columnspan=2)
+
+        self.AddLbl5 = tk.Label(self.AddWindow, text="")
+        self.AddLbl5.grid(column=0, row=4, columnspan=2)
+
+        self.AddLbl6 = tk.Label(self.AddWindow, text="")
+        self.AddLbl6.grid(column=0, row=5, columnspan=2)
+
+        self.OkBtn = tk.Button(self.AddWindow, text="Подтвердить", width=10, height=1, background="green", foreground="white",
+                               command=self.add_user)
+        self.OkBtn.grid(row=6, column=2, sticky="S")
+
+    def add_user(self):
+        name = self.AddNameEntry.get().strip()
+        phone = self.AddPhoneEntry.get().strip()
+        age = self.AddAgeEntry.get().strip()
+        if name == "" or phone == "" or age == "":
+            messagebox.showerror("Ошибка", "Перед добавлением заполните все поля!")
+            return
+        if not phone.isdigit():
+            messagebox.showerror("Ошибка", "Номер должен состоять из чисел!")
+            return
+        if not age.isdigit():
+            messagebox.showerror("Ошибка", "Возраст должен состоять только из чисел!")
+            return
+        if int(age) <= 0:
+            messagebox.showerror("Ошибка", "Возраст не может быть равным/меньше нуля!")
+            return
+        conn = connect()
+        if conn:
+            cursor = conn.cursor()
+            cursor.execute("INSERT INTO users (user_name, phone, age) values (%s, %s, %s)", [name, phone, age])
+            conn.commit()
+            cursor.close()
+            conn.close()
+            messagebox.showinfo("Успешно", f"Пользователь {name} добавлен")
+            self.AddWindow.destroy()
+            self.get_table_data()
+
+    def open_update_window(self):
+        if self.Selected_user_id is None:
+            messagebox.showerror("Ошибка", "Выберите запись для редактирования")
+            return
+        else:
+            conn = connect()
+            cursor = conn.cursor()
+            cursor.execute("SELECT user_name, phone, age FROM users WHERE id = %s", [self.Selected_user_id])
+            result = cursor.fetchone()
+            user_name, phone, age = result
+            self.UpdateWindow = tk.Toplevel(self.Product_frame)
+            self.UpdateWindow.geometry("350x200")
+            self.UpdateWindow.title("Окно редактирования")
+            self.UpdateWindow.resizable(width=False, height=False)
+            self.UpdateWindow.grab_set()
+
+            tk.Label(self.UpdateWindow, text="Имя пользователя:").grid(row=0, column=0, pady=5, padx=5, sticky="W")
+            self.UpdateNameEntry = tk.Entry(self.UpdateWindow)
+            self.UpdateNameEntry.grid(row=0, column=2, pady=5, padx=5, sticky="W")
+
+            tk.Label(self.UpdateWindow, text="Номер:").grid(row=1, column=0, pady=5, padx=5, sticky="W")
+
+            self.UpdatePhoneEntry = tk.Entry(self.UpdateWindow)
+            self.UpdatePhoneEntry.grid(row=1, column=2, pady=5, padx=5, sticky="W")
+
+            tk.Label(self.UpdateWindow, text="Возраст:").grid(row=2, column=0, pady=5, padx=5, sticky="W")
+
+            self.UpdateAgeEntry = tk.Entry(self.UpdateWindow)
+            self.UpdateAgeEntry.grid(row=2, column=2, pady=5, padx=5, sticky="W")
+
+            self.UpdateLbl4 = tk.Label(self.UpdateWindow, text="")
+            self.UpdateLbl4.grid(column=0, row=3, columnspan=2)
+
+            self.UpdateLbl5 = tk.Label(self.UpdateWindow, text="")
+            self.UpdateLbl5.grid(column=0, row=4, columnspan=2)
+
+            self.UpdateLbl6 = tk.Label(self.UpdateWindow, text="")
+            self.UpdateLbl6.grid(column=0, row=5, columnspan=2)
+
+            self.OkUpdBtn = tk.Button(self.UpdateWindow, text="Подтвердить", width=10, height=1, background="blue", foreground="white",
+                                   command=self.update_user)
+            self.OkUpdBtn.grid(row=6, column=2, sticky="S")
+
+            self.UpdateNameEntry.insert(0, user_name)
+            self.UpdatePhoneEntry.insert(0, phone)
+            self.UpdateAgeEntry.insert(0, age)
+
+            conn.close()
+
+    def update_user(self):
+        name = self.UpdateNameEntry.get().strip()
+        phone = self.UpdatePhoneEntry.get().strip()
+        age = self.UpdateAgeEntry.get().strip()
+
+        if name == "" or age == "" or phone == "":
+            messagebox.showerror("Ошибка", "Заполните все поля")
+            return
+        else:
+            if not phone.isdigit():
+                messagebox.showerror("Ошибка", "Номер должен состоять из чисел!")
+                return
+            if not age.isdigit():
+                messagebox.showerror("Ошибка", "Возраст должен состоять только из чисел!")
+                return
+            if int(age) <= 0:
+                messagebox.showerror("Ошибка", "Возраст не может быть равным/меньше нуля!")
+                return
+            else:
+                conn = connect()
+                cursor = conn.cursor()
+                cursor.execute("UPDATE users set user_name = %s, phone = %s, age = %s WHERE id = %s ", [name, phone, age, self.Selected_user_id])
+                conn.commit()
+                cursor.close()
+                conn.close()
+                self.UpdateWindow.destroy()
+                messagebox.showinfo("Успешно",f"Пользователя {name} обновлен.")
+                self.get_table_data()
+
+#price_raw = self.AddPriceEntry.get().strip().replace(",", ".")
+
+# 2. Проверяем на число (хитрый IF: временно стираем ОДНУ точку для isdigit)
+#if not price_raw.replace(".", "", 1).isdigit() or price_raw == "":
+    #messagebox.showerror("Ошибка", "Цена должна быть числом!")
+    #return
